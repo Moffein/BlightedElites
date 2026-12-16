@@ -36,6 +36,8 @@ namespace BlightedElites
         public static float damageMult = 4f;
         public static float affixDropChance = 0.00025f;
         public static bool allowT2Affixes = false;
+        public static bool ownTier = false;
+        public const float ownTierCostMult = 1.5f;  //Relative to T2 (vanilla 6x -> 9x)
 
         public static AssetBundle assetBundle;
         public static PluginInfo pluginInfo;
@@ -49,6 +51,8 @@ namespace BlightedElites
             damageMult = Config.Bind<float>("Stats", "Damage Multiplier", 4f, "Elite damage Multiplier. Malachite is 6.").Value;
             affixDropChance = Config.Bind<float>("Stats", "Affix Drop Chance", 0.025f, "Chance to drop affix on death. Max is 100 (guaranteed drop).").Value;
             allowT2Affixes = Config.Bind<bool>("Stats", "Allow T2 Affixes", false, "Blighted Elites can use T2 affixes like Celestine and Malachite.").Value;
+
+            ownTier = Config.Bind<bool>("Spawning", "Own Tier", false, "Blighted Elites get their own elite tier instead of sharing T2 with Malachite and Celestine. Available whenever T2 is, but costs more, so they get more common late in the run.").Value;
 
             allowGold = Config.Bind<bool>("Elites", "Allow Gilded", false, "Add Gilded elites to the T1 affix list.").Value;
             allowTwisted = Config.Bind<bool>("Elites", "Allow Twisted", false, "Add Twisted elites to the T2 affix list.").Value;
@@ -228,6 +232,12 @@ namespace BlightedElites
             {
                 orig();
 
+                if (ownTier)
+                {
+                    AddOwnTier();
+                    return;
+                }
+
                 //Add to T2 tiers.
                 foreach (CombatDirector.EliteTierDef etd in EliteAPI.GetCombatDirectorEliteTiers())
                 {
@@ -279,6 +289,32 @@ namespace BlightedElites
                     return shieldAmount;
                 });
             };
+        }
+
+        //Own tier, available whenever T2 is but priced above it. The director buys the priciest tier it can afford, so Blighteds get more common as credits grow late in the run.
+        private static void AddOwnTier()
+        {
+            CombatDirector.EliteTierDef[] tiers = EliteAPI.GetCombatDirectorEliteTiers();
+            if (tiers == null || tiers.Any(etd => etd != null && etd.eliteTypes != null && etd.eliteTypes.Contains(AffixBlightedElite))) return;  //Init can run more than once
+
+            CombatDirector.EliteTierDef t2 = tiers.FirstOrDefault(etd => etd != null && etd.eliteTypes != null && (etd.eliteTypes.Contains(malachiteDef) || etd.eliteTypes.Contains(celestineDef)));
+            if (t2 == null) return;
+
+            CombatDirector.EliteTierDef blightedTier = new CombatDirector.EliteTierDef
+            {
+                costMultiplier = t2.costMultiplier * ownTierCostMult,
+                eliteTypes = new EliteDef[] { AffixBlightedElite },
+                isAvailable = t2.isAvailable,
+                canSelectWithoutAvailableEliteDef = false
+            };
+
+            //Keep the array sorted by cost; after equal-cost tiers so Blighted wins ties.
+            int index = Array.FindIndex(tiers, etd => etd != null && etd.costMultiplier > blightedTier.costMultiplier);
+            List<CombatDirector.EliteTierDef> list = tiers.ToList();
+            list.Insert(index < 0 ? list.Count : index, blightedTier);
+            EliteAPI.OverrideCombatDirectorEliteTiers(list.ToArray());
+
+            Debug.Log("BlightedElites: Successfully added own tier (" + blightedTier.costMultiplier + "x cost, T2 is " + t2.costMultiplier + "x).");
         }
 
         private static void UpdateBlightedBuff(On.RoR2.CharacterBody.orig_OnClientBuffsChanged orig, CharacterBody self)
