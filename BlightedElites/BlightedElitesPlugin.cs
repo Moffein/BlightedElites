@@ -21,7 +21,7 @@ namespace BlightedElites
     [BepInDependency(R2API.EliteAPI.PluginGUID)]
     [BepInDependency(R2API.SoundAPI.PluginGUID)]
     [BepInDependency(R2API.PrefabAPI.PluginGUID)]
-    [BepInPlugin("com.Moffein.BlightedElites", "Blighted Elites", "1.2.2")]
+    [BepInPlugin("com.Moffein.BlightedElites", "Blighted Elites", "1.2.3")]
     [NetworkCompatibility(CompatibilityLevel.EveryoneMustHaveMod, VersionStrictness.EveryoneNeedSameModVersion)]
     public class BlightedElitesPlugin : BaseUnityPlugin
     {
